@@ -35,7 +35,7 @@ export function rejectionMessage(current, selected) {
 }
 
 function formatTimestamp(now) {
-  if (typeof now === "string") {
+  if (typeof now === "string" && /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(now)) {
     return now;
   }
 
