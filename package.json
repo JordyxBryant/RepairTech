@@ -1,0 +1,14 @@
+{
+  "name": "repairtech",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RepairTrack device intake and ticket tracking project",
+  "scripts": {
+    "test": "node --test",
+    "test:coverage": "node --test --experimental-test-coverage"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
