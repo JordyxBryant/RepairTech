@@ -147,3 +147,46 @@ test("status history records accepted changes and rejects stale screens", async 
     assert.equal(history.history[0].username,"tech1");
   });
 });
+
+test("AC-I4: a valid intake returns its ticket number within two seconds", async () => {
+  // Arrange
+  await withApp(async base => {
+    const payload = { name:"Taylor Morgan", phone:"555-0107", deviceType:"Laptop", issueCategory:"Hardware", issueDescription:"No power" };
+    const started = performance.now();
+    // Act
+    const response = await fetch(base+"/api/tickets",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(payload)});
+    const data = await response.json();
+    const elapsed = performance.now() - started;
+    // Assert
+    assert.equal(response.status,201);
+    assert.ok(data.ticketNumber);
+    assert.ok(elapsed < 2000, `Intake took ${elapsed.toFixed(1)} ms`);
+  });
+});
+
+test("AC-D4: dashboard returns 200 seeded tickets within two seconds", async () => {
+  // Arrange
+  await withApp(async (base, db) => {
+    const customer = db.prepare("INSERT INTO customers (name, phone, email, created_at) VALUES (?, ?, ?, ?)").run("Demo Customer", "555-0100", "demo@example.com", "2026-12-08 12:00:00");
+    const customerId = Number(customer.lastInsertRowid);
+    const insertDevice = db.prepare("INSERT INTO devices (customer_id, device_type, model) VALUES (?, ?, ?)");
+    const insertTicket = db.prepare("INSERT INTO tickets (ticket_number, device_id, issue_category, issue_description, status, received_at) VALUES (?, ?, ?, ?, ?, ?)");
+    const seed = db.transaction(() => {
+      for (let i = 1; i <= 200; i++) {
+        const device = insertDevice.run(customerId, "Laptop", `Model ${i}`);
+        insertTicket.run(`SEED-${String(i).padStart(3,"0")}`, Number(device.lastInsertRowid), "Hardware", "Seeded performance test ticket", "Received", "2026-12-08 12:00:00");
+      }
+    });
+    seed();
+    const started = performance.now();
+    // Act
+    const response = await fetch(base+"/api/tickets");
+    const data = await response.json();
+    const elapsed = performance.now() - started;
+    // Assert
+    assert.equal(response.status,200);
+    assert.equal(data.tickets.length,200);
+    assert.ok(elapsed < 2000, `Dashboard query took ${elapsed.toFixed(1)} ms for 200 tickets`);
+    console.log(`AC-D4 local API measurement: ${elapsed.toFixed(1)} ms for 200 tickets`);
+  });
+});
