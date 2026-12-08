@@ -5,10 +5,15 @@
   "type": "module",
   "description": "RepairTrack device intake and ticket tracking project",
   "scripts": {
+    "start": "node src/index.js",
     "test": "node --test",
     "test:coverage": "node --test --experimental-test-coverage"
   },
   "engines": {
     "node": ">=20"
+  },
+  "dependencies": {
+    "better-sqlite3": "^11.10.0",
+    "express": "^5.1.0"
   }
 }
