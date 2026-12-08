@@ -2,6 +2,7 @@ import express from "express";
 import Database from "better-sqlite3";
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { mkdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { changeStatus } from "./status.js";
 
@@ -54,7 +55,9 @@ function ticketNumber() {
 }
 
 export function createApp(options = {}) {
-  const db = options.db ?? initializeDatabase(new Database(options.databasePath ?? path.join(__dirname, "..", "data", "repairtrack.sqlite")));
+  const databasePath = options.databasePath ?? path.join(__dirname, "..", "data", "repairtrack.sqlite");
+  if (!options.db && databasePath !== ":memory:") mkdirSync(path.dirname(databasePath), { recursive: true });
+  const db = options.db ?? new Database(databasePath);
   initializeDatabase(db);
 
   const app = express();
