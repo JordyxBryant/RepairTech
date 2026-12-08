@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RepairTrack | Repair Desk</title>
+  <style>
+    :root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#172033;background:#f3f5f9}
+    *{box-sizing:border-box}body{margin:0}header{background:#142b4a;color:white;padding:22px max(22px,calc((100% - 1120px)/2));display:flex;justify-content:space-between;align-items:center;gap:16px}
+    header h1{margin:0;font-size:24px}header p{margin:4px 0 0;color:#cbd7e6;font-size:13px}
+    main{max-width:1120px;margin:28px auto;padding:0 20px}.tabs{display:flex;gap:8px;margin-bottom:20px}
+    button,.tab{border:0;border-radius:8px;padding:10px 15px;background:#e2e8f0;color:#18304e;font-weight:600;cursor:pointer}
+    button.primary,.tab.active{background:#2463a6;color:white}button:disabled{opacity:.45;cursor:not-allowed}
+    .panel{background:white;border:1px solid #e0e6ef;border-radius:12px;padding:22px;box-shadow:0 4px 18px #142b4a0a}
+    h2{margin:0 0 18px;font-size:20px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+    label{display:block;font-size:13px;font-weight:650;color:#33445c}input,select,textarea{width:100%;margin-top:6px;border:1px solid #cbd5e1;border-radius:7px;padding:10px;font:inherit;background:#fff}
+    textarea{min-height:90px;resize:vertical}.wide{grid-column:1/-1}.actions{display:flex;gap:10px;align-items:center;margin-top:16px}
+    .message{margin-top:14px;padding:12px;border-radius:8px;background:#eef5ff;color:#174579}.error{background:#fff0ee;color:#a12c20}
+    .ticket-list{display:grid;gap:12px}.ticket{border:1px solid #e0e6ef;border-radius:10px;padding:16px;display:grid;grid-template-columns:1fr auto;gap:12px}
+    .ticket h3{margin:0 0 5px;font-size:16px}.muted{color:#64748b;font-size:13px;line-height:1.55}.status{display:inline-block;background:#eaf2fb;color:#174579;border-radius:20px;padding:5px 10px;font-size:12px;font-weight:700}
+    .ticket-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ready{border-color:#86b99a;background:#f7fcf8}
+    .hidden{display:none!important}.small{font-size:12px;color:#64748b}
+    @media(max-width:650px){.grid{grid-template-columns:1fr}.wide{grid-column:auto}.ticket{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}}
+  </style>
+</head>
+<body>
+<header><div><h1>RepairTrack</h1><p>Repair intake and ticket tracking</p></div><div class="small" style="color:#d9e5f2">Technician workspace</div></header>
+<main>
+  <nav class="tabs" aria-label="RepairTrack sections">
+    <button class="tab active" data-view="dashboard">Active tickets</button>
+    <button class="tab" data-view="intake">New repair intake</button>
+  </nav>
+  <section id="dashboard" class="panel">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap">
+      <div><h2>Active tickets</h2><p class="muted">Move tickets one step forward or back. Status changes are saved.</p></div>
+      <button id="refresh">Refresh</button>
+    </div>
+    <div id="ticketList" class="ticket-list" aria-live="polite"></div>
+    <p class="small">Ready for Pickup tickets remain here until the separate archive feature is implemented.</p>
+  </section>
+  <section id="intake" class="panel hidden">
+    <h2>Log a repair intake</h2>
+    <form id="intakeForm">
+      <div class="grid">
+        <label>Customer name<input name="name" required autocomplete="name"></label>
+        <label>Phone<input name="phone" autocomplete="tel" placeholder="555-0100"></label>
+        <label>Email<input name="email" type="email" autocomplete="email"></label>
+        <label>Device type<input name="deviceType" required placeholder="Laptop, desktop, tablet"></label>
+        <label>Model<input name="model" placeholder="Optional"></label>
+        <label>Issue category<select name="issueCategory" required><option value="">Select a category</option><option>Hardware</option><option>Software</option><option>Battery / Power</option><option>Network</option><option>Other</option></select></label>
+        <label class="wide">Issue description<textarea name="issueDescription" required></textarea></label>
+      </div>
+      <div class="actions"><button class="primary" type="submit">Save ticket</button><span class="small">A phone number or email address is required.</span></div>
+    </form>
+    <div id="intakeMessage" aria-live="polite"></div>
+  </section>
+</main>
+<script>
+const statuses=["Received","Diagnosing","In Repair","Ready for Pickup"];
+const list=document.querySelector("#ticketList");
+const message=document.querySelector("#intakeMessage");
+function show(view){
+  document.querySelectorAll(".tab").forEach(b=>b.classList.toggle("active",b.dataset.view===view));
+  document.querySelector("#dashboard").classList.toggle("hidden",view!=="dashboard");
+  document.querySelector("#intake").classList.toggle("hidden",view!=="intake");
+}
+document.querySelectorAll(".tab").forEach(b=>b.addEventListener("click",()=>show(b.dataset.view)));
+async function request(url,options){
+  const response=await fetch(url,{headers:{"Content-Type":"application/json"},...options});
+  const data=await response.json();
+  if(!response.ok) throw new Error(data.error||Object.values(data.errors||{}).join(" "));
+  return data;
+}
+async function loadTickets(){
+  list.innerHTML='<p class="muted">Loading tickets…</p>';
+  try{
+    const {tickets}=await request("/api/tickets");
+    if(!tickets.length){list.innerHTML='<p class="muted">No tickets yet. Use New repair intake to create the first ticket.</p>';return;}
+    list.innerHTML="";
+    tickets.forEach(ticket=>{
+      const index=statuses.indexOf(ticket.status);
+      const card=document.createElement("article");
+      card.className="ticket"+(ticket.status==="Ready for Pickup"?" ready":"");
+      const details=document.createElement("div");
+      const heading=document.createElement("h3");heading.textContent=ticket.ticketNumber+" · "+ticket.customerName;
+      const device=document.createElement("div");device.className="muted";device.textContent=ticket.deviceType+(ticket.model?" · "+ticket.model:"")+" · "+ticket.issueCategory;
+      const issue=document.createElement("div");issue.className="muted";issue.textContent=ticket.issueDescription;
+      const status=document.createElement("span");status.className="status";status.textContent=ticket.status;
+      details.append(heading,device,issue,status);
+      const controls=document.createElement("div");controls.className="ticket-actions";
+      const back=document.createElement("button");back.textContent="Back";back.disabled=index<=0;
+      back.addEventListener("click",()=>move(ticket,statuses[index-1]));
+      const forward=document.createElement("button");forward.className="primary";forward.textContent="Forward";forward.disabled=index===statuses.length-1;
+      forward.addEventListener("click",()=>move(ticket,statuses[index+1]));
+      controls.append(back,forward);card.append(details,controls);list.append(card);
+    });
+  }catch(error){list.textContent=error.message;}
+}
+async function move(ticket,next){
+  if(!next)return;
+  try{
+    await request("/api/tickets/"+ticket.id+"/status",{method:"PATCH",body:JSON.stringify({status:next,expectedStatus:ticket.status,username:"technician"})});
+    await loadTickets();
+  }catch(error){alert(error.message);await loadTickets();}
+}
+document.querySelector("#refresh").addEventListener("click",loadTickets);
+document.querySelector("#intakeForm").addEventListener("submit",async event=>{
+  event.preventDefault();message.className="message";message.textContent="Saving ticket…";
+  const form=new FormData(event.currentTarget);const data=Object.fromEntries(form.entries());
+  try{
+    const result=await request("/api/tickets",{method:"POST",body:JSON.stringify(data)});
+    message.className="message";message.textContent="Ticket created: "+result.ticketNumber+" · Status: "+result.status;
+    event.currentTarget.reset();await loadTickets();
+  }catch(error){message.className="message error";message.textContent=error.message;}
+});
+loadTickets();
+</script>
+</body>
+</html>
