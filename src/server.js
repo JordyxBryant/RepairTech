@@ -136,7 +136,7 @@ export function createApp(options = {}) {
 
   app.get("/api/tickets/:id/history", (req, res) => {
     const history = db.prepare(`
-      SELECT from_status AS from, to_status AS to, username, changed_at AS at
+      SELECT from_status AS "from", to_status AS "to", username, changed_at AS at
       FROM status_history WHERE ticket_id = ? ORDER BY id
     `).all(req.params.id);
     res.json({ history });
